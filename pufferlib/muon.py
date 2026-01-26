@@ -53,6 +53,7 @@ class Muon(Optimizer):
         weight_decay: float = 0.0,
         momentum: float = 0.9,
         eps: float = 1e-8,
+        mode: str = 'default',
     ) -> None:
         if isinstance(lr, Tensor) and lr.numel() != 1:
             raise ValueError("Tensor lr must be 1-element")
@@ -68,6 +69,7 @@ class Muon(Optimizer):
             "weight_decay": weight_decay,
             "momentum": momentum,
             "eps": eps,
+            "mode": mode,
         }
         super().__init__(params, defaults)
 
@@ -106,6 +108,7 @@ class Muon(Optimizer):
             weight_decay = group["weight_decay"]
             momentum = group["momentum"]
             eps = group["eps"]
+            mode = group["mode"]
 
             params_with_grad: list[Tensor] = []
             grads: list[Tensor] = []
@@ -132,9 +135,8 @@ class Muon(Optimizer):
                 grad = grads[i]
 
                 buf = muon_momentum_bufs[i]
-                buf.mul_(momentum)
-                buf.add_(grad)
-                grad.add_(buf*momentum)
+                buf.lerp_(grad, 1 - group["momentum"])
+                grad.lerp_(buf, group["momentum"])
 
                 if grad.ndim >= 2:
                     grad = grad.view(grad.shape[0], -1)
@@ -143,5 +145,13 @@ class Muon(Optimizer):
 
                 param.mul_(1 - lr * weight_decay)
                 param.sub_(lr*grad.view(param.shape))
+                if mode == 'default':
+                    param.sub_(lr*grad.view(param.shape))
+                elif mode == 'hyperball':
+                    # https://psychedelic-sunstone-851.notion.site/Fantastic-Pretraining-Optimizers-and-Where-to-Find-Them-2-1-Hyperball-Optimization-2e924306e6f280e7a5ffee00eb40a0dd
+                    R = param.norm()
+                    normalized_gradient = grad / torch.clamp(grad.norm(), min=eps)
+                    param.sub_(normalized_gradient.view(param.shape), alpha=lr * R)
+                    param = R * (param / torch.clamp(param.norm(), min=eps))
 
         return loss

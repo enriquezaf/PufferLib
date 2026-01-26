@@ -18,13 +18,12 @@ from torch.optim.optimizer import (
 
 __all__ = ["Muon"]
 
-def zeropower_via_newtonschulz5(G, eps=1e-7):
-    G = G.clone()
-    x = G
-    if G.size(-2) > G.size(-1):
+def zeropower_via_newtonschulz5(x, eps=1e-7):
+    transpose = x.size(-2) > x.size(-1)
+    if transpose:
         x = x.mT
 
-    x = x / torch.clamp(G.norm(dim=(-2, -1)), min=eps)
+    x = x / torch.clamp(x.norm(dim=(-2, -1)), min=eps)
  
     # Perform the NS iterations
     for a, b, c in [
@@ -41,10 +40,10 @@ def zeropower_via_newtonschulz5(G, eps=1e-7):
         y.diagonal(dim1=-2, dim2=-1).add_(a)
         x = y @ x
 
-    if G.size(-2) > G.size(-1):
+    if transpose:
         x = x.mT
 
-    return x.to(G.dtype)
+    return x
 
 class Muon(Optimizer):
     def __init__(

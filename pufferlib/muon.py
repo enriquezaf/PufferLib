@@ -135,8 +135,9 @@ class Muon(Optimizer):
                 grad = grads[i]
 
                 buf = muon_momentum_bufs[i]
-                buf.lerp_(grad, 1 - group["momentum"])
-                grad.lerp_(buf, group["momentum"])
+                buf.mul_(momentum)
+                buf.add_(grad)
+                grad.add_(buf*momentum)
 
                 if grad.ndim >= 2:
                     grad = grad.view(grad.shape[0], -1)
